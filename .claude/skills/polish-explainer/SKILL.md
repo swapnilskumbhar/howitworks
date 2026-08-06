@@ -69,13 +69,42 @@ Nothing real has a sharp edge; bevels catching light are the single biggest
 
 ### Rung 2 — Physical material features (three r185 supports all of these)
 
-- **Anisotropy** — brushed metal's stretched highlight [CANDIDATE]:
-  `mat.anisotropy = 0.7`, `mat.anisotropyRotation = 0 or Math.PI/2`.
-  Requires UVs (lathe/cylinder geometry has them). Try both rotations and
-  keep the one where the highlight stretches ALONG the brushing grain
-  (perpendicular-to-grain stretch looks wrong instantly). Apply to
-  `brushedSteel` surfaces first — watch case band is the testbed. After
-  validation, add a `materials.anisoSteel(color, rotation)` preset.
+- **Anisotropy** — brushed metal's stretched highlight [VALIDATED,
+  2026-07-28, air-conditioner copper refrigerant tubing]: `materials.anisoSteel(color, rotation)`
+  now exists in `parts.js` (`anisotropy: 0.7` over the `brushedSteel` base).
+  Requires UVs (lathe/cylinder/tube geometry all have them). `rotation` must
+  match the geometry's UV layout — on `TubeGeometry` (drawn pipe/tube: U
+  wraps the circumference, V runs along the length) the real brushing grain
+  runs along the length, so pass `Math.PI/2` to rotate off the default
+  U-alignment onto V; on a flat/lathe surface where U already runs the
+  brushing direction, pass `0`. Always eyeball a close-up screenshot before
+  trusting a rotation — perpendicular-to-grain stretch looks wrong instantly.
+  Costs a small amount of specular energy (watch the clipped-pixel scan —
+  measured +9 to +34 clipped px on air-conditioner's close-up steps, still
+  far under the 150px limit). FAILURE (2026-07-30, wireless-charging litz
+  coils): applying it to the transmitter/receiver flat spiral coils blew the
+  budget to 800-3950 clipped px on the coil/induction/battery close-ups — a
+  large flat spiral filling much of a macro frame concentrates the stretched
+  highlight far more than a slim tubing run does. Reverted to plain
+  `MeshPhysicalMaterial` copper. Don't reapply anisotropy to large
+  frame-filling coil/spiral geometry at macro camera distance without
+  re-verifying the clipped-pixel scan per step. FAILURE (2026-07-30,
+  mechanical-watch case band): same failure mode on a curved LatheGeometry
+  ring rather than a flat spiral — the case band's inner bevel fills most of
+  the frame on the escapement/balance macro steps, and `anisoSteel` there
+  blew clipped px to 2171/3594. Confirms the pattern is about frame coverage
+  at macro distance, not the specific geometry type (tube vs spiral vs lathe
+  ring) — anything curved-and-large in a macro shot is high risk. Reverted to
+  plain `brushedSteel`.
+  NON-FAILURE (2026-08-05, dslr-camera lens bezel/mount/bayonet trim): applied
+  `anisoSteel(color, 0)` to the whole trim group — including the front bezel
+  ring, which rims the frame on the aperture macro step — and clipped px did
+  not move at all (10 worst, unchanged, limit 150). Rotation 0 is right for a
+  bezel: on those cylinders U wraps the circumference, which is the direction a
+  lens ring is actually brushed. Refines the rule: the risk is a large curved
+  surface whose BRIGHT FACE fills a macro frame (case band, flat spiral), not
+  merely a ring that is on-screen at macro distance — a slim ring seen edge-on
+  is safe. Still re-run the scan; it is cheap.
 - **Clearcoat** [VALIDATED]: already in `materials.paintedMetal` (clearcoat 1,
   clearcoatRoughness 0.14). Use for painted housings, glossy plastic, lacquer.
 - **Matte polymer** [VALIDATED — semi-auto-pistol (2026-07-18)]:
@@ -83,26 +112,63 @@ Nothing real has a sharp edge; bevels catching light are the single biggest
   polymer/tool/appliance bodies — `paintedMetal`'s glossy coat reads as cheap
   wet plastic on these, and a high clearcoat also renders at full strength
   while a shell is ghosted (fights the x-ray reveal). Low coat ghosts cleanly.
-- **Fingerprint smudges on gloss** [CANDIDATE]: procedural smudge canvas →
-  `clearcoatRoughnessMap` (smudges live in the *coat*, not the base — this is
-  exactly how real fingerprints on a watch crystal behave). Faint: texels
-  0.1–0.35 over base clearcoatRoughness.
-- **Real refractive glass** [CANDIDATE — big one]: replace the fake
-  opacity-glass preset with `transmission: 1, roughness: 0.04,
-  thickness: 0.08 (thin shells like a watch crystal; thicker for solid
-  glass), ior: 1.52, transparent: false`. CAUTIONS:
-  - One transmissive material triggers an extra full scene render into the
-    transmission buffer — measure frame cost (verify block) before and after.
-  - Our renderer runs `alpha: true`; if the glass shows the page background
-    or black instead of the scene behind it, the transmission buffer is
-    fighting the alpha context — revert to the fake glass preset and record
-    the failure here.
+- **Fingerprint smudges on gloss** [VALIDATED — mechanical-watch (2026-07-30),
+  crystal]: `textures.js` already had `smudgeMap()` (dark base, faint lighter
+  ellipse clusters) — apply as `clearcoatRoughnessMap` with a modest
+  `clearcoat` (0.5) and `clearcoatRoughness` (0.25) on top of a transmissive
+  base (smudges live in the *coat*, not the base — this is exactly how real
+  fingerprints on a watch crystal behave). Nudged the clip gate up slightly
+  (added specular energy per the roughnessMap caution below) but stayed
+  within budget across repeat runs. CONFIRMED again (2026-08-05, dslr-camera
+  rear LCD) on a NON-transmissive base: same `clearcoatRoughnessMap:
+  smudgeMap()` over `clearcoat: 0.8`, with `clearcoatRoughness` raised
+  0.08 -> 0.22 so the map has something to modulate. Zero change in clipped px.
+  A rear screen that has never been thumbed is one of the loudest
+  born-in-a-computer tells on any consumer product.
+- **Real refractive glass** [VALIDATED — mechanical-watch (2026-07-30),
+  domed crystal]: replace the fake opacity-glass preset with `transmission: 1,
+  roughness: 0.04, thickness: 0.08` (thin shells like a watch crystal; thicker
+  for solid glass), `ior: 1.52, transparent: false`. No `alpha:true` conflict
+  in practice — the dial/hands/batons behind the crystal all rendered through
+  it correctly, no black or page-background leak. The dome even picks up a
+  soft studio-softbox reflection that reads as authentic product-photography
+  gloss rather than a bug. CAUTION still open: frame-cost couldn't be reliably
+  measured in this session's headless environment (repeat A/B timings
+  flip-flopped both directions run to run, swamped by environment noise, even
+  after killing duplicate dev-server processes) — verify.mjs passed cleanly
+  across multiple runs, which is the real functional gate, but if you have
+  access to a real (non-headless, real-GPU) browser, a quick frame-cost sanity
+  check is still worth doing before shipping this on a lower-end target.
+  CONFIRMED (2026-08-05, dslr-camera lens elements): same numbers with
+  `thickness: 0.16` and `ior: 1.62` (optical crown glass, not window glass)
+  turned a flat grey disc into a lens front that reads as real glass — the
+  single biggest visual return in that model's whole pass. Now available as
+  `materials.opticalGlass({color, thickness, ior, coating})` in `parts.js`.
+  Clipped px went 1 -> 10 (limit 150); frame cost stayed under budget because
+  the elements are HIDDEN on the x-ray steps, so transmission only doubles the
+  draw calls (93 -> 224) on the three sealed-product steps.
+  THIRD CAUTION discovered: the transmission backbuffer excludes transmissive
+  objects, so two stacked do not render through each other — three lens
+  elements in a row show only the front one. Fine (often better) when what you
+  need to see behind the glass is opaque; fatal if it isn't.
+  FOLLOW-ON TRAP, cost a user-reported regression: real glass DARKENS the whole
+  cavity behind it. Anything inside that was legible against the old fake-glass
+  veil can end up the same near-black as its background — here the aperture
+  blades and the hole between them both went black and the iris lost its edge
+  entirely. After switching a part to transmissive glass, re-check the contrast
+  of everything BEHIND it and re-light/re-tone those parts (blackened blades ->
+  satin steel at 0x79818d/metalness 0.8/roughness 0.42 fixed it, and reads
+  truer to "steel blades" anyway).
   - Other `transparent: true` objects BEHIND transmissive glass may not
     render through it. Check every step camera that looks through the glass.
   - `dispersion` (rainbow edges) only reads on thick glass; skip for thin
     crystals.
-- **Iridescence** [CANDIDATE]: the blue-purple anti-reflective-coating sheen
-  on real watch crystals / camera lenses: `iridescence: 0.15,
+- **Iridescence** [VALIDATED — mechanical-watch (2026-07-30), same crystal;
+  again on dslr-camera lens elements (2026-08-05) at `iridescence: 0.28`, where
+  a camera's multi-coating sits — a lens coating is genuinely louder than a
+  watch crystal's, and 0.28 still reads as a coating, not a soap bubble]:
+  the blue-purple anti-reflective-coating sheen on real watch crystals /
+  camera lenses: `iridescence: 0.15,
   iridescenceIOR: 1.3, iridescenceThicknessRange: [100, 400]` on the glass
   material. Subtle is the point — at 1.0 it's a soap bubble.
 - **Sheen** [CANDIDATE]: fabric/velvet (display cushions, seat cloth):
@@ -147,7 +213,15 @@ the existing `brushedMap`/`grimeMap` style):
   Re-run the clipped-pixel scan at EVERY step after enabling DOF. HONEST
   WARNING: BokehPass is a simple shader and can look smeary rather than
   filmic — if a screenshot round doesn't clearly win, drop DOF entirely
-  rather than ship a mediocre blur.
+  rather than ship a mediocre blur. CONFIRMED again (mechanical-watch,
+  2026-07-30, escapement/balance macro steps): used a more conservative
+  0.00012 aperture (not the full 0.00016) specifically because this scene
+  already had a known bright-plate hotspot behind the gear train (see the
+  mainplate note in the failure-mode memory) — clipped px on both DOF steps
+  landed near 0-60 across repeat runs, comfortably under budget. Matting the
+  bright metal FIRST (before enabling DOF) is what made this safe; enabling
+  DOF on a scene with an unresolved specular hotspot would very likely have
+  reproduced the pistol gotcha.
 - **Grain + vignette** [CANDIDATE]: tiny ShaderPass before OutputPass —
   grain amplitude ~0.02, vignette darkening ~0.25 at corners. Cheap, makes
   frames feel filmed; same opt-in route as DOF.
@@ -156,6 +230,39 @@ the existing `brushedMap`/`grimeMap` style):
   step (combustion, compressor) can warm the rim light. Snap it in onEnter
   like setDress; never tween stage lights from step timelines (gotcha #1 in
   add-explainer applies).
+
+### Rung 5 — Motion & camera craft [CANDIDATE]
+
+Classical-animation principles adapted to machinery. Apply per-step, one change
+at a time, same verify block — and every one must still wrap seamlessly (whole
+cycles per lap; the settle/anticipation happens *within* the loop, not at its
+edges).
+
+- **Mechanical easing (inertia)**: heavy parts take time to start and stop —
+  eased spin-up (`easeInQuad`-ish) and settle (`easeOutCubic`) around a linear
+  cruise; gears/belts cruise linear. A part snapping into place gets a
+  micro-settle (`easeOutElastic` at very low elasticity — a metal *lock*, not a
+  cartoon boing) instead of an instant stop.
+- **Anticipation & follow-through** [VALIDATED, 2026-08-05, dslr-camera mirror
+  + shutter curtains]: before a strike/release (hammer, sear, valve), pull back
+  a fraction first — it cues the energy release. After a halt, let secondary
+  parts (springs, linkages) settle a few frames later — stagger the timeline so
+  not everything stops on the same frame. Implement both as narrow Gaussian
+  bumps on the lap parameter, added INSIDE the pose function
+  (`0.014 * Math.exp(-(((u - at) / w) ** 2))`) — not as anime easings, since
+  the loop is one linear tween. TRAP: a Gaussian centred near u=0 (or u=1) has
+  a non-zero tail at the OTHER end of the lap, so the wrap pose stops matching
+  and the loop seams. Keep every bump's centre at least ~3 widths inside the
+  lap, or gate it off in the timing variant that pushes its event to the edge.
+  verify.mjs CANNOT catch this — it only samples 20% vs 70% — so diff the pose
+  at u=0 against u=1-epsilon yourself. Apply a curtain/shutter settle to the
+  moving SLATS only, never to the scalar that also drives an exposure or flow
+  fraction, or the derived quantity flickers.
+- **Camera moves with intent**: push in by dollying the camera, never by
+  animating FOV; track parallel to a flow being explained (fluid path, sliding
+  piston) so the viewer reads the spatial route; put the point of interest on a
+  thirds intersection rather than dead center. Every move must have a narrative
+  reason — orbit to reveal form, push in to isolate detail.
 
 ## Frame-cost budget (measure, don't guess)
 
@@ -168,6 +275,14 @@ meaningless there. Measure explicit render cost instead, which works fine:
   for (let i = 0; i < 30; i++) s.composer.render();
   return (performance.now() - t0) / 30; })()
 ```
+
+Warm EVERY step before timing anything (activate each, render ~10 frames).
+Shader compilation happens on a material's first render, so whichever step you
+measure first otherwise eats the whole compile and reads 5-10x high — on
+dslr-camera an unwarmed first step reported 34-84 ms and a warmed one 5 ms,
+same code. Timings still swing run to run in headless/SwiftShader (see the
+transmission note above); draw calls and triangle counts are deterministic and
+are the numbers to trust when timings disagree.
 
 Budget: **≤ 10 ms average** (leaves headroom for animation + labels at 60fps
 on mid-range GPUs). Measure BEFORE starting the ladder to get the model's
