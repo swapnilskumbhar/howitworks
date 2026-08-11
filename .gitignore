@@ -30,8 +30,11 @@ dist/
 dist-ssr/
 *.local
 
-# Env files
+# Env files. The wildcard matters: a .env.bak left by an edit script holds
+# the same secrets as .env, and only exact names were covered before.
 .env
+.env.*
+!.env.example
 .env.local
 .env.development.local
 .env.test.local
@@ -52,3 +55,6 @@ mixer/
 *.7z
 scratch-frames/
 assets/sfx/breaker-slam.mp3
+
+# Agent worktrees are checkouts of this same repo and must never be committed.
+.claude/worktrees/

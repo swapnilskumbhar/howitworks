@@ -23,6 +23,7 @@
 import { mkdirSync, writeFileSync, existsSync, rmSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { resolveVoice, VOICE_DEFAULTS } from './lib/voices.mjs';
 
 // .env is not auto-loaded for a plain `node script.mjs` run (that is a Vite
 // dev-server behavior) — without this a key sitting in .env is invisible here.
@@ -53,7 +54,8 @@ mkdirSync(outDir, { recursive: true });
 
 const key = process.env.ELEVENLABS_API_KEY;
 // Precedence: --voice > the film manifest's voice > VOICE_ID in .env > Adam.
-const voice = opt('voice', film.voice || process.env.VOICE_ID || 'pNInz6obpgDQGcFmaJgB');
+// Accepts a friendly name (adam-stone, lily, matilda, sarah) or a raw id.
+const voice = resolveVoice(opt('voice', ''), film.voice, process.env.VOICE_ID);
 const MODEL = 'eleven_multilingual_v2';
 // 0.92 — slightly quicker than the shorts default (0.9). Long form has room to
 // breathe structurally (act gaps, held shots), so the LINE itself can move at
@@ -160,14 +162,9 @@ for (const [ai, act] of acts.entries()) {
 
   // Per-act voice direction — the film's dynamic range. Defaults are the
   // steady "explanation" setting; an act marked tense should override.
-  const settings = {
-    stability: 0.5,
-    similarity_boost: 0.75,
-    style: 0.0,
-    use_speaker_boost: true,
-    speed,
-    ...(act.voiceSettings ?? {}),
-  };
+  // Base from VOICE_DEFAULTS (style 0 is flat by construction — see
+  // docs/FILM-AUDIO-LEARNINGS.md §7); an act marked tense still overrides.
+  const settings = { ...VOICE_DEFAULTS, speed, ...(act.voiceSettings ?? {}) };
 
   console.log(`act ${ai + 1} "${act.title ?? ''}" — ${full.length} chars, ${narrated.length} lines, stability ${settings.stability}, style ${settings.style}`);
   const { audio, chars, starts, ends } = await elevenlabsTake(full, settings);

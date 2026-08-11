@@ -30,6 +30,7 @@ import { resolve, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
 import { spawnSync } from 'node:child_process';
+import { resolveVoice, VOICE_DEFAULTS } from './lib/voices.mjs';
 
 const require = createRequire(import.meta.url);
 const ffmpeg = require('ffmpeg-static');
@@ -67,7 +68,8 @@ const key = process.env.ELEVENLABS_API_KEY;
 // Precedence: --voice flag > VOICE_ID in .env (the channel voice) > "Adam".
 // Without the .env fallback the channel voice had to be re-typed on every call
 // and any run that forgot it silently reverted to the stock default.
-const voice = opt('voice', process.env.VOICE_ID || 'pNInz6obpgDQGcFmaJgB');
+// Accepts a friendly name (adam-stone, lily, matilda, sarah) or a raw id.
+const voice = resolveVoice(opt('voice', ''), process.env.VOICE_ID);
 const MODEL = 'eleven_multilingual_v2';
 // speed: ElevenLabs synth rate (0.7–1.2, 1.0 = normal). We default to 0.9 —
 // narration ~10% slower than natural — because the un-slowed takes felt rushed
@@ -76,7 +78,9 @@ const MODEL = 'eleven_multilingual_v2';
 // the exporter clocks off stays correct with zero changes downstream. Override
 // per-run with --speed.
 const speed = Math.max(0.7, Math.min(1.2, Number(opt('speed', '0.9'))));
-const VOICE_SETTINGS = { stability: 0.5, similarity_boost: 0.75, style: 0.0, use_speaker_boost: true, speed };
+// style 0 is flat BY CONSTRUCTION and stability 0.5 suppresses the variation
+// that makes a read sound human — see docs/FILM-AUDIO-LEARNINGS.md §7.
+const VOICE_SETTINGS = { ...VOICE_DEFAULTS, speed };
 
 // Pause normalization (default ON; --keep-dashes to disable). ElevenLabs renders
 // em/en-dashes and ellipses as long, FIXED pauses that the `speed` setting can't

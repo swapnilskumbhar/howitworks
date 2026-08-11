@@ -113,3 +113,13 @@ assets, ever.
   and which ideas conflict with the rules above).
 - `docs/audience-capture-plan.md` — distribution/SEO/email-capture plan; read
   it before any marketing, OG/meta, routing, or analytics work.
+- **`docs/FILM-AUDIO-LEARNINGS.md` — read before touching narration, the score,
+  or the mix.** Ported from the sibling `journeys` repo after a ten-minute
+  narrated film went through six rounds of viewer feedback. Not generic advice:
+  it names the defects THIS repo has right now, with file and line pointers —
+  `style: 0.0` in the narration settings (flat by construction, and the actual
+  cause of a narrator that reads as harsh), `ratio=8:release=600` ducking in
+  `render-film.mjs` (muting and pumping at once), a fixed `musicGain ?? 0.18`
+  on a source whose level was never measured, single-pass `loudnorm` whose
+  true-peak ceiling is advisory, and no ambience bed anywhere. The voice ones
+  are fixed in the port (`scripts/lib/voices.mjs`); the mix ones are open.
