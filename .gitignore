@@ -15,6 +15,12 @@ pids
 # Dependency directories
 node_modules/
 
+# Editor / IDE
+.vscode/
+.idea/
+*.swp
+*~
+
 # Mac / Windows OS files
 .DS_Store
 .AppleDouble
@@ -30,8 +36,10 @@ dist/
 dist-ssr/
 *.local
 
-# Env files. The wildcard matters: a .env.bak left by an edit script holds
-# the same secrets as .env, and only exact names were covered before.
+# Local machine settings (shared .claude/settings.json stays tracked)
+.claude/settings.local.json
+
+# Env files
 .env
 .env.*
 !.env.example
@@ -46,14 +54,23 @@ playwright-report/
 blob-report/
 playwright/.cache/
 
-# Project specific
+# Project specific — generated capture / render output
 review-shots/
+scratch-shots/
+scratch-frames/
+.review/
 renders/
 renders-smoke/
+
+# Reference material + archives (not source)
 logo/
 mixer/
 *.7z
-scratch-frames/
+*.zip
+
+# Ad-hoc Playwright probes (CLAUDE.md: name them *.tmp.mjs, delete when done)
+scripts/*.tmp.mjs
+
 assets/sfx/breaker-slam.mp3
 
 # Agent worktrees are checkouts of this same repo and must never be committed.
