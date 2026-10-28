@@ -1,6 +1,6 @@
 ---
 name: explainer-to-video
-description: Run the complete howitworks pipeline end to end — build the explainer if it doesn't exist, verify it, review it, script it, narrate it, and render both the 9:16 short and the 16:9 long-form video. Use when the user says "run <topic>", asks for the full/end-to-end pipeline, or wants an explainer taken all the way to finished MP4s in one go. Orchestrates add-explainer → verify → review-explainer → video-scripting → export-content; it does not replace them.
+description: Run the complete whatdstuff pipeline end to end — build the explainer if it doesn't exist, verify it, review it, script it, narrate it, and render both the 9:16 short and the 16:9 long-form video. Use when the user says "run <topic>", asks for the full/end-to-end pipeline, or wants an explainer taken all the way to finished MP4s in one go. Orchestrates add-explainer → verify → review-explainer → video-scripting → export-content; it does not replace them.
 ---
 
 # Explainer → video, end to end
@@ -197,7 +197,10 @@ Fix in `video.js`, re-render the affected format.
 Also confirm the overlay landed: the explainer name holds top-center for the
 first 5 seconds and then clears. It is burned in the same pass as the captions
 — if captions are missing, so is it. There should be NO end card unless one
-was explicitly requested (see the `endCard` note above).
+was explicitly requested (see the `endCard` note above). Same rule for the
+channel's follow-button popup (`scripts/add-follow-overlay.mjs`, see
+`export-content`'s Step 5) — this fully unattended pipeline never applies it,
+since nobody is there to ask.
 
 ### Stage 9 — Thumbnails (long-form)
 

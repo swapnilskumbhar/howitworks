@@ -1,4 +1,4 @@
-# howitworks
+# whatdstuff
 
 Voice, values, and the quality bar live in SOUL.md — read it before writing
 any user-facing copy (step text, summaries, hooks, narration) or judging
@@ -17,6 +17,12 @@ assets, ever.
   server masks duplicate-identifier errors (blank page, zero console output),
   and the chunk list is the lazy-split proof:
   `& "C:\Program Files\nodejs\node.exe" node_modules/vite/bin/vite.js build`
+  `npm run build` also runs `scripts/prerender.mjs` afterward, which writes a
+  real `dist/<id>/index.html` per explainer/category (title, description,
+  canonical, step copy as text) plus `dist/sitemap.xml` — see
+  `docs/seo-plan.md` § F1. It reads step copy by regex off each `index.js`
+  SOURCE FILE rather than importing it, specifically so it can never trigger
+  the lazy-split regression in rule 2 below.
 - Explainer verification (THE gate — self-starts the dev server, runs the
   build, probes loops/clipping/labels/label-visibility/navigation in headless
   Chromium): `node scripts/verify.mjs <explainer-id>` → must print
@@ -43,8 +49,10 @@ assets, ever.
 
 | Path | Role |
 | --- | --- |
-| src/main.js | hash router: `#/` library · `#/<category>` · `#/<id>` |
+| src/main.js | path router: `/` library · `/about` · `/<category>` · `/<id>` (falls back to legacy `#/<id>` hash for old links + tooling) |
 | src/categories.js | category tree; explainers list theirs in meta.js |
+| src/chrome.js | shared page chrome: masthead, footer, credit gears, procedural surfaces (home + about) |
+| src/about.js, about-copy.js | the about page; copy lives in the pure data module so prerender.mjs renders the same words |
 | src/framework/registry.js | auto-globs explainer folders; eager meta.js, lazy index.js |
 | src/framework/player.js | step activation, camera fly-tos, panels, progress rail |
 | src/framework/stage.js | renderer, camera, studio HDRI + lights, GTAO/bloom/DoF, shadow floor |

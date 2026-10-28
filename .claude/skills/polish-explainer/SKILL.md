@@ -1,6 +1,6 @@
 ---
 name: polish-explainer
-description: Raise an existing howitworks explainer to premium product-shot fidelity — physical material upgrades (anisotropy, real transmission glass, clearcoat smudges, sheen, iridescence), filleted/greebled geometry detail, imperfection maps, and per-step cinematography (depth of field). Use when the user asks to polish, add realism/detail, upgrade graphics quality, or run a "fidelity pass" on an explainer that already works. Techniques are marked VALIDATED (proven in this codebase) or CANDIDATE (untested here — verify, then promote).
+description: Raise an existing whatdstuff explainer to premium product-shot fidelity — physical material upgrades (anisotropy, real transmission glass, clearcoat smudges, sheen, iridescence), filleted/greebled geometry detail, imperfection maps, and per-step cinematography (depth of field). Use when the user asks to polish, add realism/detail, upgrade graphics quality, or run a "fidelity pass" on an explainer that already works. Techniques are marked VALIDATED (proven in this codebase) or CANDIDATE (untested here — verify, then promote).
 ---
 
 # Fidelity pass: premium product-shot quality
@@ -48,6 +48,43 @@ optional:
 ## The upgrade ladder (ordered by visual return)
 
 Work top to bottom; stop where the user's appetite stops.
+
+### Rung 0 — Buy the budget back first [VALIDATED — website (2026-08-27)]
+
+Measure the baseline BEFORE the ladder (below), and if it is already near the
+10 ms ceiling, spend the first pass on draw calls rather than on looks — every
+later rung gets cheaper and some only become affordable at all. On `website`
+the baseline was 8.5 ms / 697 calls, leaving 1.5 ms of headroom: not enough for
+anything interesting. Two InstancedMesh conversions of geometry that never
+moves relative to its own parent — 70 keyboard keys, and 7 blades x 10 fans —
+took it to 6.2 ms / 447 calls, and the finished pass (with added fillets,
+hinge, lathed platters, rail holes and three smudge maps) still landed at
+7.3 ms, BELOW the untouched baseline.
+Two side effects worth knowing: the mobile `touch-scroll`/`touch-orbit` gates in
+verify.mjs had been failing on `page.goto` timeout for this scene and started
+passing once the frame got cheaper (they open a second page in the same
+browser, which is where a heavy scene tips over); and instanced greebling is
+what makes rung 1 nearly free — `website` added hinge barrels, feet, rack rail
+holes and lathed platters for +13 draw calls total.
+
+CONFIRMED again (nuclear-power-plant, 2026-09-12): baseline 10.2 ms worst step /
+424 calls — at the ceiling, so the pass opened here. The biggest single source
+was FLOW PACKETS: 84 separate Meshes (40 primary + 44 secondary) riding two
+fluid loops. These instance cleanly because a packet stream needs per-instance
+position/orientation/scale/COLOUR but not per-instance alpha — every packet is
+equally opaque. Now `parts.flowField(count, size, {opacity})`, which any
+fluid-loop explainer can use (coal-power-plant, refrigerator, rocket-engine all
+build the same shape by hand). With CRDM housings, control-rod spiders, and a
+condenser tube sheet that was allocating a fresh CircleGeometry PER DOT also
+instanced: 424 -> 275 calls. Note what this did NOT fix: per-step timings barely
+moved between a 130-call step and a 275-call one, which is the signature of a
+scene that is fill-rate bound on the post chain (GTAO + bloom + DoF at 1280x800)
+rather than draw-call bound. Check that ratio before spending a second
+instancing pass — past that point only fragment cost matters.
+CAUTION on `geometry.boltCircle()`: it emits one Mesh per bolt, so it is the
+wrong tool in a scene near the ceiling. It is used by ~15 explainers, so do not
+convert it to an InstancedMesh in the middle of a single explainer's pass —
+build the ring instanced locally and leave the shared helper alone.
 
 ### Rung 1 — Fillets and micro-detail [VALIDATED pattern]
 
@@ -125,6 +162,16 @@ Nothing real has a sharp edge; bevels catching light are the single biggest
   0.08 -> 0.22 so the map has something to modulate. Zero change in clipped px.
   A rear screen that has never been thumbed is one of the loudest
   born-in-a-computer tells on any consumer product.
+  CONFIRMED a third time (2026-08-27, website: laptop lid/palm rest, trackpad,
+  and screen cover glass) — still zero change in clipped px, and the cheapest
+  credibility win in that whole pass. Two notes. (a) On a bare aluminium shell
+  raise `clearcoat` 0.18 -> 0.45 alongside `clearcoatRoughness` 0.24 so the map
+  has coat to modulate; at 0.18 it is invisible. (b) When the "screen" is not
+  one material but a stack of emissive page blocks, you cannot map the display
+  itself — add a separate cover-glass plate over it (`opacity: 0.05`,
+  `depthWrite: false`, `clearcoat: 0.9`, smudge on clearcoatRoughness). It MUST
+  be plain transparent, never transmissive: the blocks behind it are themselves
+  transparent and the transmission pass would erase all of them.
 - **Real refractive glass** [VALIDATED — mechanical-watch (2026-07-30),
   domed crystal]: replace the fake opacity-glass preset with `transmission: 1,
   roughness: 0.04, thickness: 0.08` (thin shells like a watch crystal; thicker
@@ -194,6 +241,27 @@ the existing `brushedMap`/`grimeMap` style):
 - Keep it at 10–20% visibility. If a screenshot round says "looks dirty",
   halve it.
 
+**Architectural concrete** [VALIDATED — nuclear-power-plant (2026-09-12)]:
+`textures.concreteAlbedoMap()`. A power-station scene is mostly two enormous
+pale shells (containment dome, cooling tower) and untextured they read as
+smooth white plastic — the loudest born-in-a-computer tell in that model.
+Pour-lift construction joints, rain streaking below them, and broad curing
+blotches fix it.
+THE FINDING THAT MATTERS: it must be the COLOUR map. Roughness and normal maps
+of the exact same structure were built first and were completely invisible —
+a 3px joint is sub-pixel once tiled across a building, and at roughness ~0.9
+there is essentially no specular left for a roughnessMap to modulate. Albedo is
+the only channel that carries a large surface at distance. (Fingerprint/smudge
+maps are the opposite case and stay on the coat — they live on things you touch,
+at macro distance.) The roughness/normal variants were dropped, not because they
+cost much, but because they contributed nothing.
+Two tuning traps, both cost a screenshot round: (a) at `repeat.y > 1` each
+tile's vertical streaks stack onto the tile below and the pair reads as
+continuous FLUTING — keep vertical tiling at 1 on a tall shell and vary only
+`repeat.x`; (b) the first strength that looked right in the canvas was roughly
+3x too strong on the model. Both are the skill's own "if it looks dirty, halve
+it" rule, and both still needed the screenshot to catch.
+
 ### Rung 4 — Per-step cinematography
 
 - **Depth of field** [VALIDATED — microwave-oven, semi-auto-pistol
@@ -213,7 +281,15 @@ the existing `brushedMap`/`grimeMap` style):
   Re-run the clipped-pixel scan at EVERY step after enabling DOF. HONEST
   WARNING: BokehPass is a simple shader and can look smeary rather than
   filmic — if a screenshot round doesn't clearly win, drop DOF entirely
-  rather than ship a mediocre blur. CONFIRMED again (mechanical-watch,
+  rather than ship a mediocre blur.
+  DECLINED on website (2026-08-27) without trying it, and the reasoning
+  generalises: that scene's macro steps are a rack of bright steel sled faces
+  and chrome platters — the exact bright-metal-at-macro profile that produced
+  the pistol's 65 -> 235 clipped-px blowout — and post-instancing timings still
+  spiked to 8.5-9 ms on individual runs, leaving no room for a full-screen pass
+  on EVERY step. When the scene is bright-metal-heavy AND the budget is inside
+  ~2 ms of the ceiling, skip this rung rather than spend a cycle discovering
+  both problems. CONFIRMED again (mechanical-watch,
   2026-07-30, escapement/balance macro steps): used a more conservative
   0.00012 aperture (not the full 0.00016) specifically because this scene
   already had a known bright-plate hotspot behind the gear train (see the
@@ -287,6 +363,21 @@ edges).
   phase 0 against phase 1-1e-6 and diff the framebuffer — mean abs delta should
   be ~0/255 (measured 0.0002 across a 1280x800 frame). Takes one throwaway
   Playwright script and is the only real evidence the loop contract holds.
+  TRAP, cost a full round on website (2026-08-27): do NOT sample the first
+  frame with `tl.seek(0)`. On a paused anime timeline seek(0) does not fire
+  onUpdate, so the pose stays at wherever playback left it and you diff a stale
+  mid-lap frame against a real end frame. Every step then reports a huge bogus
+  seam (one read 7.09/255, and its "phase 0" screenshot showed the scene fully
+  mid-animation). Seek `lap * 1e-6` instead — a real seek, and 6 microseconds
+  of animation is indistinguishable from zero. Also render the SAME phase twice
+  as a control: this renderer proved bit-deterministic (noise floor 0.0000), so
+  any non-zero delta after that is real and worth chasing.
+  What the corrected probe then caught on website, which pose-hash sampling had
+  missed: a callout-card fade whose `win()` fall window ran to 1.05, leaving the
+  last card a fifth lit at the wrap and snapping it dark once per lap
+  (0.0238 -> 0.0003 after the fix). Rule of thumb: every rise/fall window driven
+  off the lap parameter must OPEN and CLOSE inside [0,1] — check the last index
+  of any `i`-staggered window, since that is the one that overruns.
 - **Camera moves with intent**: push in by dollying the camera, never by
   animating FOV; track parallel to a flow being explained (fluid path, sliding
   piston) so the viewer reads the spatial route; put the point of interest on a
@@ -336,6 +427,21 @@ same code. Timings still swing run to run in headless/SwiftShader (see the
 transmission note above); draw calls and triangle counts are deterministic and
 are the numbers to trust when timings disagree.
 
+TWO MEASUREMENT PRECONDITIONS, both learned the hard way on nuclear-power-plant
+(2026-09-12), and a wrong reading here sends you optimising the wrong thing:
+1. Playwright's DEFAULT launch has no GPU at all (see the headless-GPU note in
+   the project memory) — it reported ~1500 ms/frame for a scene that runs at
+   ~9 ms. Pass `channel: 'chromium'` plus `--enable-gpu --use-angle=d3d11
+   --ignore-gpu-blocklist`, and ALWAYS print `UNMASKED_RENDERER_WEBGL` beside
+   the timings so a SwiftShader run is obvious in the output.
+2. Check the machine is idle. At 73% background CPU (an IDE and a browser), the
+   same unchanged scene measured 9.2 ms and then 34.4 ms, and a concrete map was
+   blamed for a 3.7x "regression" it had not caused — an A/B with the map
+   disabled showed a 3% difference. When timings and the DETERMINISTIC numbers
+   disagree, believe draw calls and triangles: those said +6 calls / +2.5%
+   triangles, i.e. nothing had regressed. Re-measure on a quiet machine before
+   reverting anything on timing evidence alone.
+
 Budget: **≤ 10 ms average** (leaves headroom for animation + labels at 60fps
 on mid-range GPUs). Measure BEFORE starting the ladder to get the model's
 baseline, and after each rung. Transmission and DOF are the two expensive
@@ -361,6 +467,10 @@ out; user's eyes are the aesthetic gate):
    framework imports must not statically drag explainer code into the
    shared chunk).
 6. Ship to dev server → user screenshot round for the aesthetic verdict.
+7. **Regenerate the library plate** — a polish pass changes materials/
+   geometry the plate already captured, so it goes stale silently (the home
+   grid keeps showing the pre-polish look). Once the user signs off:
+   `node scripts/make-plates.mjs --only=<id>`.
 
 ## Rollout order
 
